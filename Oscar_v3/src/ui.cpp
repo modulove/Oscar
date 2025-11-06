@@ -31,15 +31,19 @@ void UI::DrawUI()
 
 	// Channel button leds
 	const bool fftMode = (cfg.displayMode == DispMode::Fourier || cfg.displayMode == DispMode::Tuner || cfg.displayMode == DispMode::Waterfall);
+	const bool xyMode = (cfg.displayMode == DispMode::XY);
 	channelSelect.ledChA.Set(
 			(osc.cfg.oscDisplay & 1 && cfg.displayMode == DispMode::Oscilloscope) ||
-			(fft.cfg.channel == channelA && fftMode));
+			(fft.cfg.channel == channelA && fftMode) ||
+			((xy.cfg.channelX == 0 || xy.cfg.channelY == 0) && xyMode));
 	channelSelect.ledChB.Set(
 			(osc.cfg.oscDisplay & 2 && cfg.displayMode == DispMode::Oscilloscope) ||
-			(fft.cfg.channel == channelB && fftMode));
+			(fft.cfg.channel == channelB && fftMode) ||
+			((xy.cfg.channelX == 1 || xy.cfg.channelY == 1) && xyMode));
 	channelSelect.ledChC.Set(
 			(osc.cfg.oscDisplay & 4 && cfg.displayMode == DispMode::Oscilloscope) ||
-			(fft.cfg.channel == channelC && fftMode));
+			(fft.cfg.channel == channelC && fftMode) ||
+			((xy.cfg.channelX == 2 || xy.cfg.channelY == 2) && xyMode));
 
 }
 
@@ -326,6 +330,20 @@ void UI::handleEncoders()
 						config.ScheduleSave();
 					}
 					osc.setTriggerChannel();
+				} else if (cfg.displayMode == DispMode::XY) {
+					// In XY mode, buttons cycle through X and Y channel assignments
+					// First button press: set as X channel
+					// Second press on same button: set as Y channel
+					// Third press: deselect
+					if (xy.cfg.channelX == i && xy.cfg.channelY != i) {
+						xy.cfg.channelY = i;  // Make it Y channel
+					} else if (xy.cfg.channelY == i) {
+						// Already both X and Y, cycle to next available channel for Y
+						xy.cfg.channelY = (i + 1) % 3;
+					} else {
+						xy.cfg.channelX = i;  // Make it X channel
+					}
+					config.ScheduleSave();
 				} else {						// Tuner, FFT, waterfall
 					fft.cfg.channel = (oscChannel)i;
 				}
