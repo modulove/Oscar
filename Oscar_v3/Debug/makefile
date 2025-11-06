@@ -84,8 +84,8 @@ all:
 main-build: Oscar_v3.elf secondary-outputs
 
 # Tool invocations
-Oscar_v3.elf Oscar_v3.map: $(OBJS) $(USER_OBJS) D:\Eurorack\Oscar\Oscar_v3\STM32F446RETX_FLASH.ld makefile objects.list $(OPTIONAL_TOOL_DEPS)
-	arm-none-eabi-g++ -o "Oscar_v3.elf" @"objects.list" $(USER_OBJS) $(LIBS) -mcpu=cortex-m4 -T"D:\Eurorack\Oscar\Oscar_v3\STM32F446RETX_FLASH.ld" --specs=nosys.specs -Wl,-Map="Oscar_v3.map" -Wl,--gc-sections -static --specs=nano.specs -mfpu=fpv4-sp-d16 -mfloat-abi=hard -mthumb -u _printf_float -Wl,--start-group -lc -lm -lstdc++ -lsupc++ -Wl,--end-group
+Oscar_v3.elf Oscar_v3.map: $(OBJS) $(USER_OBJS) M:\Meine\ Ablage\11_Code\Github_Clones_vscode\Oscar\Oscar_v3\STM32F446RETX_FLASH.ld makefile objects.list $(OPTIONAL_TOOL_DEPS)
+	arm-none-eabi-g++ -o "Oscar_v3.elf" @"objects.list" $(USER_OBJS) $(LIBS) -mcpu=cortex-m4 -T"M:\Meine Ablage\11_Code\Github_Clones_vscode\Oscar\Oscar_v3\STM32F446RETX_FLASH.ld" --specs=nosys.specs -Wl,-Map="Oscar_v3.map" -Wl,--gc-sections -static --specs=nano.specs -mfpu=fpv4-sp-d16 -mfloat-abi=hard -mthumb -u _printf_float -Wl,--start-group -lc -lm -lstdc++ -lsupc++ -Wl,--end-group
 	@echo 'Finished building target: $@'
 	@echo ' '
 
@@ -105,7 +105,7 @@ clean:
 	-@echo ' '
 
 pre-build:
-	rm -f D:\Eurorack\Oscar\Oscar_v3\Debug\src\USBDevice\CDCHandler.o
+	rm -f M:\Meine Ablage\11_Code\Github_Clones_vscode\Oscar\Oscar_v3\Debug\src\USBDevice\CDCHandler.o
 	-@echo ' '
 
 secondary-outputs: $(SIZE_OUTPUT) $(OBJDUMP_LIST)

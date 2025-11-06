@@ -99,7 +99,8 @@ void XY::Run()
 							persistenceBuffer[x][y] -= decay;
 							// Redraw faded pixel
 							uint8_t brightness = persistenceBuffer[x][y];
-							RGBColour colour = RGBColour::Green.DarkenColour(63 - (brightness / 4));
+							RGBColour colour(RGBColour::Green);
+							colour = colour.DarkenColour(63 - (brightness / 4));
 							lcd.DrawPixel(x, y, colour);
 						} else {
 							persistenceBuffer[x][y] = 0;
@@ -186,10 +187,11 @@ void XY::DrawPoint(uint16_t x, uint16_t y, RGBColour colour)
 	lcd.DrawPixel(x, y, colour);
 
 	// Draw a slightly larger point for better visibility
-	if (x > 0) lcd.DrawPixel(x - 1, y, colour.DarkenColour(20));
-	if (x < lcd.drawWidth - 1) lcd.DrawPixel(x + 1, y, colour.DarkenColour(20));
-	if (y > 0) lcd.DrawPixel(x, y - 1, colour.DarkenColour(20));
-	if (y < lcd.drawHeight - 1) lcd.DrawPixel(x, y + 1, colour.DarkenColour(20));
+	RGBColour dimColour = colour.DarkenColour(20);
+	if (x > 0) lcd.DrawPixel(x - 1, y, dimColour);
+	if (x < lcd.drawWidth - 1) lcd.DrawPixel(x + 1, y, dimColour);
+	if (y > 0) lcd.DrawPixel(x, y - 1, dimColour);
+	if (y < lcd.drawHeight - 1) lcd.DrawPixel(x, y + 1, dimColour);
 }
 
 uint16_t XY::CalcXPos(const uint16_t& rawValue)
