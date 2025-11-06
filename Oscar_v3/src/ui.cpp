@@ -121,7 +121,7 @@ void UI::EncoderAction(EncoderType type, const int8_t val)
 		DrawUI();
 		break;
 	case XY_Persistence:
-		xy.cfg.persistence = std::clamp(static_cast<int>(xy.cfg.persistence) + val, 0, 10);
+		xy.cfg.persistence = (xy.cfg.persistence == 0) ? 1 : 0;  // Toggle on/off
 		DrawUI();
 		break;
 	case XY_ChannelX:
@@ -411,7 +411,7 @@ std::string_view UI::EncoderLabel(EncoderType type)
 	case XY_ConnectDots :
 		return xy.cfg.connectDots ? "Dots: Yes" : "Dots: No ";
 	case XY_Persistence :
-		return "Persist: " + IntToString(xy.cfg.persistence) + " ";
+		return xy.cfg.persistence == 0 ? "Persist: Off" : "Persist: On ";
 	case XY_ChannelX :
 		return xy.cfg.channelX == 0 ? "X: Ch A   " : xy.cfg.channelX == 1 ? "X: Ch B   " : "X: Ch C   ";
 	case XY_ChannelY :

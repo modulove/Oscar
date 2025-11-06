@@ -2,7 +2,7 @@
 #include "ui.h"
 #include "osc.h"
 
-XY xy;
+// XY instance is declared in main.cpp
 
 void XY::Activate()
 {
@@ -19,8 +19,7 @@ void XY::Activate()
 
 void XY::ClearScreen()
 {
-	// Clear the persistence buffer
-	memset(persistenceBuffer, 0, sizeof(persistenceBuffer));
+	// Clear the screen
 	lcd.ScreenFill(RGBColour::Black);
 }
 
@@ -88,27 +87,10 @@ void XY::Run()
 		drawing = true;
 		drawPos = 0;
 
-		// Apply persistence/decay effect
-		if (cfg.persistence > 0) {
-			for (uint16_t x = 0; x < lcd.drawWidth; ++x) {
-				for (uint16_t y = 0; y < lcd.drawHeight; ++y) {
-					if (persistenceBuffer[x][y] > 0) {
-						// Decay based on persistence setting
-						uint8_t decay = (10 - cfg.persistence);
-						if (persistenceBuffer[x][y] > decay) {
-							persistenceBuffer[x][y] -= decay;
-							// Redraw faded pixel
-							uint8_t brightness = persistenceBuffer[x][y];
-							RGBColour colour(RGBColour::Green);
-							colour = colour.DarkenColour(63 - (brightness / 4));
-							lcd.DrawPixel(x, y, colour);
-						} else {
-							persistenceBuffer[x][y] = 0;
-							lcd.DrawPixel(x, y, RGBColour::Black);
-						}
-					}
-				}
-			}
+		// Simple persistence: only clear screen if persistence is off
+		// When persistence > 0, new traces draw over old ones creating trails
+		if (cfg.persistence == 0) {
+			lcd.ScreenFill(RGBColour::Black);
 		}
 	}
 
@@ -126,33 +108,9 @@ void XY::Run()
 		// Draw line from previous point if enabled
 		if (cfg.connectDots && drawPos > 0) {
 			lcd.DrawLine(prevX, prevY, xPos, yPos, RGBColour::Green);
-
-			// Update persistence buffer along the line
-			if (cfg.persistence > 0) {
-				// Simple line algorithm for persistence buffer
-				int dx = abs((int)xPos - (int)prevX);
-				int dy = abs((int)yPos - (int)prevY);
-				int sx = prevX < xPos ? 1 : -1;
-				int sy = prevY < yPos ? 1 : -1;
-				int err = dx - dy;
-
-				int x = prevX, y = prevY;
-				while (true) {
-					if (x >= 0 && x < lcd.drawWidth && y >= 0 && y < lcd.drawHeight) {
-						persistenceBuffer[x][y] = 255;
-					}
-					if (x == xPos && y == yPos) break;
-					int e2 = 2 * err;
-					if (e2 > -dy) { err -= dy; x += sx; }
-					if (e2 < dx) { err += dx; y += sy; }
-				}
-			}
 		} else {
 			// Draw individual point
 			DrawPoint(xPos, yPos, RGBColour::Green);
-			if (cfg.persistence > 0) {
-				persistenceBuffer[xPos][yPos] = 255;
-			}
 		}
 
 		prevX = xPos;
