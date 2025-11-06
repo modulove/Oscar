@@ -9,6 +9,8 @@ void TIM3_IRQHandler()
 		fft.Capture();
 	} else if (ui.cfg.displayMode == DispMode::Oscilloscope) {
 		osc.Capture();
+	} else if (ui.cfg.displayMode == DispMode::XY) {
+		xy.Capture();
 	}
 }
 

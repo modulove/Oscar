@@ -3,6 +3,7 @@
 #include "fft.h"
 #include "osc.h"
 #include "tuner.h"
+#include "xy.h"
 
 
 void UI::DrawUI()
@@ -114,6 +115,23 @@ void UI::EncoderAction(EncoderType type, const int8_t val)
 		tuner.cfg.mode = tuner.cfg.mode == Tuner::ZeroCrossing ? Tuner::FFT : Tuner::ZeroCrossing;
 		tuner.Activate(true);
 		DrawUI();
+		break;
+	case XY_ConnectDots:
+		xy.cfg.connectDots = !xy.cfg.connectDots;
+		DrawUI();
+		break;
+	case XY_Persistence:
+		xy.cfg.persistence = std::clamp(static_cast<int>(xy.cfg.persistence) + val, 0, 10);
+		DrawUI();
+		break;
+	case XY_ChannelX:
+		xy.cfg.channelX = (xy.cfg.channelX + val + 3) % 3;  // Cycle through 0, 1, 2
+		DrawUI();
+		break;
+	case XY_ChannelY:
+		xy.cfg.channelY = (xy.cfg.channelY + val + 3) % 3;  // Cycle through 0, 1, 2
+		DrawUI();
+		break;
 	default:
 	  break;
 	}
@@ -134,7 +152,8 @@ void UI::DrawMenu()
 
 	const std::vector<MenuItem>& currentMenu =
 			cfg.displayMode == DispMode::Oscilloscope ? oscMenu :
-			cfg.displayMode == DispMode::Tuner ? tunerMenu : fftMenu;
+			cfg.displayMode == DispMode::Tuner ? tunerMenu :
+			cfg.displayMode == DispMode::XY ? xyMenu : fftMenu;
 
 	uint8_t pos = 33;
 	for (auto& m : currentMenu) {
@@ -149,7 +168,8 @@ void UI::MenuAction(EncoderType& et, const int8_t val)
 {
 	const std::vector<MenuItem>& currentMenu =
 			cfg.displayMode == DispMode::Tuner ? tunerMenu :
-			cfg.displayMode == DispMode::Oscilloscope ? oscMenu : fftMenu;
+			cfg.displayMode == DispMode::Oscilloscope ? oscMenu :
+			cfg.displayMode == DispMode::XY ? xyMenu : fftMenu;
 
 	//	Move the selected menu item one forwards or one back based on value of encoder
 	auto mi = std::find_if(currentMenu.cbegin(), currentMenu.cend(), [=] (MenuItem m) { return m.selected == et; } );
@@ -167,6 +187,9 @@ void UI::MenuAction(EncoderType& et, const int8_t val)
 	} else if (cfg.displayMode == DispMode::Fourier) {
 		fft.cfg.encModeL = encoderModeL;
 		fft.cfg.encModeR = encoderModeR;
+	} else if (cfg.displayMode == DispMode::XY) {
+		xy.cfg.encModeL = encoderModeL;
+		xy.cfg.encModeR = encoderModeR;
 	}
 
 	DrawMenu();
@@ -253,7 +276,7 @@ void UI::handleEncoders()
 		return;
 	}
 
-	if (menuButton && (cfg.displayMode == DispMode::Oscilloscope || cfg.displayMode == DispMode::Tuner || cfg.displayMode == DispMode::Fourier)) {
+	if (menuButton && (cfg.displayMode == DispMode::Oscilloscope || cfg.displayMode == DispMode::Tuner || cfg.displayMode == DispMode::Fourier || cfg.displayMode == DispMode::XY)) {
 		menuMode = MenuMode::encoder;
 		lcd.ScreenFill(RGBColour::Black);
 		DrawMenu();
@@ -264,11 +287,12 @@ void UI::handleEncoders()
 	if (encoderBtnL || encoderBtnR) {
 		if (encoderBtnL) {
 			switch (cfg.displayMode) {
-				case DispMode::Oscilloscope:	cfg.displayMode = DispMode::MIDI;			break;
+				case DispMode::Oscilloscope:	cfg.displayMode = DispMode::XY;				break;
 				case DispMode::Tuner:			cfg.displayMode = DispMode::Oscilloscope;	break;
 				case DispMode::Fourier:			cfg.displayMode = DispMode::Tuner;			break;
 				case DispMode::Waterfall:		cfg.displayMode = DispMode::Fourier;		break;
 				case DispMode::MIDI:			cfg.displayMode = DispMode::Waterfall;		break;
+				case DispMode::XY:				cfg.displayMode = DispMode::MIDI;			break;
 			}
 		} else {
 			switch (cfg.displayMode) {
@@ -276,7 +300,8 @@ void UI::handleEncoders()
 				case DispMode::Tuner:			cfg.displayMode = DispMode::Fourier;		break;
 				case DispMode::Fourier:			cfg.displayMode = DispMode::Waterfall;		break;
 				case DispMode::Waterfall:		cfg.displayMode = DispMode::MIDI;			break;
-				case DispMode::MIDI:			cfg.displayMode = DispMode::Oscilloscope;	break;
+				case DispMode::MIDI:			cfg.displayMode = DispMode::XY;				break;
+				case DispMode::XY:				cfg.displayMode = DispMode::Oscilloscope;	break;
 			}
 		}
 		config.ScheduleSave();
@@ -338,6 +363,11 @@ void UI::ResetMode()
 		encoderModeL = fft.wfallEncModeL;
 		encoderModeR = fft.wfallEncModeR;
 		break;
+	case DispMode::XY :
+		xy.Activate();
+		encoderModeL = xy.cfg.encModeL;
+		encoderModeR = xy.cfg.encModeR;
+		break;
 	case DispMode::MIDI :
 		break;
 	}
@@ -378,6 +408,14 @@ std::string_view UI::EncoderLabel(EncoderType type)
 		return osc.cfg.multiLane ? "Lanes: Yes" : "Lanes: No ";
 	case TunerMode :
 		return tuner.cfg.mode == Tuner::ZeroCrossing ? "Zero Cross" : "FFT       ";
+	case XY_ConnectDots :
+		return xy.cfg.connectDots ? "Dots: Yes" : "Dots: No ";
+	case XY_Persistence :
+		return "Persist: " + IntToString(xy.cfg.persistence) + " ";
+	case XY_ChannelX :
+		return xy.cfg.channelX == 0 ? "X: Ch A   " : xy.cfg.channelX == 1 ? "X: Ch B   " : "X: Ch C   ";
+	case XY_ChannelY :
+		return xy.cfg.channelY == 0 ? "Y: Ch A   " : xy.cfg.channelY == 1 ? "Y: Ch B   " : "Y: Ch C   ";
 	default:
 		return "";
 	}

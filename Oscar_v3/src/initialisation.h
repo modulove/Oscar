@@ -15,7 +15,7 @@ static constexpr uint32_t sysTickInterval = 1000;
 static constexpr uint32_t minSampleTimer = 200;
 extern float samplingFrequency;
 
-enum class DispMode { Oscilloscope, Tuner, Fourier, Waterfall, MIDI };
+enum class DispMode { Oscilloscope, Tuner, Fourier, Waterfall, MIDI, XY };
 enum oscChannel {channelA = 0, channelB = 1, channelC = 2, channelNone = 3};
 
 struct ADCValues {

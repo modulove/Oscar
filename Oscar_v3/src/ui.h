@@ -5,7 +5,7 @@
 #include <vector>
 
 enum EncoderType { HorizScale, CalibVertScale, CalibVertOffset, VertScale, TriggerChannel, Trigger_X, Trigger_Y,
-	FFTAutoTune, ActiveChannel, MultiLane, TraceOverlay, TunerMode, ReverseEncoders };
+	FFTAutoTune, ActiveChannel, MultiLane, TraceOverlay, TunerMode, ReverseEncoders, XY_ConnectDots, XY_Persistence, XY_ChannelX, XY_ChannelY };
 
 
 class UI {
@@ -71,6 +71,14 @@ private:
 		{ 0, "Vert scale", VertScale },
 		{ 1, "Tuner Mode", TunerMode },
 		{ 2, "Trace overlay", TraceOverlay } };
+
+	const std::vector<MenuItem> xyMenu {
+		{ 0, "Horiz scale", HorizScale },
+		{ 1, "Vert scale", VertScale },
+		{ 2, "Connect Dots", XY_ConnectDots },
+		{ 3, "Persistence", XY_Persistence },
+		{ 4, "Channel X", XY_ChannelX },
+		{ 5, "Channel Y", XY_ChannelY } };
 
 	const std::vector<MenuItem> systemMenu {
 		{ 0, "Reverse Encoders", ReverseEncoders } };
