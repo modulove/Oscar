@@ -26,6 +26,10 @@ void UI::DrawUI()
 			std::string s = FloatToString(640000.0f * (GetSampleTimer() + 1) / SystemCoreClock, false) + "ms    ";
 			lcd.DrawString(140, lcd.drawHeight + 8, s, lcd.Font_Small, RGBColour::White, RGBColour::Black);
 			osc.uiRefresh = true;
+		} else if (cfg.displayMode == DispMode::XY) {
+			std::string s = FloatToString(640000.0f * (GetSampleTimer() + 1) / SystemCoreClock, false) + "ms    ";
+			lcd.DrawString(140, lcd.drawHeight + 8, s, lcd.Font_Small, RGBColour::White, RGBColour::Black);
+			xy.uiRefresh = true;
 		}
 	}
 
@@ -58,6 +62,9 @@ void UI::EncoderAction(EncoderType type, const int8_t val)
 		SetSampleTimer(adj);
 		if (cfg.displayMode == DispMode::Oscilloscope) {
 			osc.cfg.sampleTimer = adj;
+		} else if (cfg.displayMode == DispMode::XY) {
+			xy.cfg.sampleTimer = adj;
+			config.ScheduleSave();		// Save XY settings
 		}
 		DrawUI();
 	}
@@ -72,8 +79,15 @@ void UI::EncoderAction(EncoderType type, const int8_t val)
 		break;
 
 	case VertScale :
-		osc.cfg.voltScale -= val;
-		osc.cfg.voltScale = std::clamp(static_cast<int>(osc.cfg.voltScale), 1, 12);
+		if (cfg.displayMode == DispMode::XY) {
+			xy.cfg.voltScaleY -= val;
+			xy.cfg.voltScaleY = std::clamp(static_cast<int>(xy.cfg.voltScaleY), 1, 32);
+			xy.cfg.voltScaleX = xy.cfg.voltScaleY;  // Keep X and Y in sync for now
+			config.ScheduleSave();
+		} else {
+			osc.cfg.voltScale -= val;
+			osc.cfg.voltScale = std::clamp(static_cast<int>(osc.cfg.voltScale), 1, 12);
+		}
 		break;
 
 	case TriggerChannel :
@@ -120,20 +134,14 @@ void UI::EncoderAction(EncoderType type, const int8_t val)
 		tuner.Activate(true);
 		DrawUI();
 		break;
-	case XY_ConnectDots:
-		xy.cfg.connectDots = !xy.cfg.connectDots;
-		DrawUI();
-		break;
-	case XY_Persistence:
-		xy.cfg.persistence = (xy.cfg.persistence == 0) ? 1 : 0;  // Toggle on/off
-		DrawUI();
-		break;
 	case XY_ChannelX:
 		xy.cfg.channelX = (xy.cfg.channelX + val + 3) % 3;  // Cycle through 0, 1, 2
+		config.ScheduleSave();		// Save channel selection
 		DrawUI();
 		break;
 	case XY_ChannelY:
 		xy.cfg.channelY = (xy.cfg.channelY + val + 3) % 3;  // Cycle through 0, 1, 2
+		config.ScheduleSave();		// Save channel selection
 		DrawUI();
 		break;
 	default:
@@ -426,10 +434,6 @@ std::string_view UI::EncoderLabel(EncoderType type)
 		return osc.cfg.multiLane ? "Lanes: Yes" : "Lanes: No ";
 	case TunerMode :
 		return tuner.cfg.mode == Tuner::ZeroCrossing ? "Zero Cross" : "FFT       ";
-	case XY_ConnectDots :
-		return xy.cfg.connectDots ? "Dots: Yes" : "Dots: No ";
-	case XY_Persistence :
-		return xy.cfg.persistence == 0 ? "Persist: Off" : "Persist: On ";
 	case XY_ChannelX :
 		return xy.cfg.channelX == 0 ? "X: Ch A   " : xy.cfg.channelX == 1 ? "X: Ch B   " : "X: Ch C   ";
 	case XY_ChannelY :

@@ -37,14 +37,11 @@ public:
 		float vCalibScaleY = 1.46f;
 		EncoderType encModeL = HorizScale;
 		EncoderType encModeR = VertScale;
-		uint32_t sampleTimer = 2000;				// XY mode sample timer
-		uint8_t channelX = 0;						// 0=A, 1=B, 2=C
-		uint8_t channelY = 1;						// 0=A, 1=B, 2=C
-		bool useBrightness = false;					// Use third channel for brightness
-		uint8_t persistence = 0;					// Trace persistence: 0=off (clear), >0=on (trails)
-		int8_t voltScaleX = 8;
-		int8_t voltScaleY = 8;
-		bool connectDots = true;					// Draw lines between points
+		uint32_t sampleTimer = 18000;				// XY mode sample timer: ~5kHz sample rate (90MHz / 18000)
+		uint8_t channelX = 0;						// 0=A, 1=B, 2=C (saved and restored)
+		uint8_t channelY = 1;						// 0=A, 1=B, 2=C (saved and restored)
+		int8_t voltScaleX = 8;						// Voltage scale for X axis
+		int8_t voltScaleY = 8;						// Voltage scale for Y axis
 	} cfg;
 
 	ConfigSaver configSaver = {
@@ -69,9 +66,8 @@ private:
 	uint16_t prevX = lcd.drawWidth / 2;				// Previous point for line drawing
 	uint16_t prevY = lcd.drawHeight / 2;
 
-	// Note: Full persistence buffer would be 69KB (too large for RAM)
-	// Instead, we use a simpler approach: don't clear screen between frames
-	// when persistence > 0, creating a natural trail effect
+	// Simple direct drawing approach - no persistence buffer
+	// Clear screen periodically and overdraw samples
 };
 
 extern XY xy;

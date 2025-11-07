@@ -1,6 +1,7 @@
 #include "xy.h"
 #include "ui.h"
 #include "osc.h"
+#include <cstdio>
 
 // XY instance is declared in main.cpp
 
@@ -11,8 +12,10 @@ void XY::Activate()
 	xy.capturePos = 0;
 	xy.drawPos = 0;
 
-	// Clear persistence buffer
+	// Clear screen once at activation
 	ClearScreen();
+
+	// No UI labels in XY mode - cleaner display, no flickering
 
 	SetSampleTimer(std::max(xy.cfg.sampleTimer, minSampleTimer));
 }
@@ -38,104 +41,35 @@ void XY::Capture()
 		case 2: adcY = adc.ChannelSummed(channelC); break;
 	}
 
-	// Optional: Read brightness channel (if not used for X or Y)
-	if (cfg.useBrightness) {
-		// Use the remaining channel for brightness
-		uint8_t brightCh = (cfg.channelX != 0 && cfg.channelY != 0) ? 0 :
-		                   (cfg.channelX != 1 && cfg.channelY != 1) ? 1 : 2;
-		switch (brightCh) {
-			case 0: adcBright = adc.ChannelSummed(channelA); break;
-			case 1: adcBright = adc.ChannelSummed(channelB); break;
-			case 2: adcBright = adc.ChannelSummed(channelC); break;
-		}
-	}
+	// Store in circular buffer for persistence effect
+	XYBufferX[0][capturePos] = adcX;
+	XYBufferY[0][capturePos] = adcY;
 
-	// Check if we should start capturing
-	if (!capturing && (!drawing || captureBufferNumber != xyBufferNumber)) {
-		capturing = true;
+	capturePos++;
+	if (capturePos >= lcd.drawWidth) {
 		capturePos = 0;
-		capturedSamples[captureBufferNumber] = 0;
-	}
-
-	// If capturing, check if write buffer is full and switch to next buffer if so
-	if (capturing && capturedSamples[captureBufferNumber] == lcd.drawWidth - 1) {
-		captureBufferNumber = captureBufferNumber == 1 ? 0 : 1;
-		capturing = false;
-	}
-
-	// Store current readings in buffer
-	if (capturing || !drawing || captureBufferNumber != xyBufferNumber) {
-		XYBufferX[captureBufferNumber][capturePos] = adcX;
-		XYBufferY[captureBufferNumber][capturePos] = adcY;
-
-		if (capturePos == lcd.drawWidth - 1) {
-			capturePos = 0;
-		} else {
-			++capturePos;
-		}
-
-		capturedSamples[captureBufferNumber]++;
 	}
 }
 
 void XY::Run()
 {
-	// Check if we should start drawing
-	if (!drawing && capturing) {
-		debugPin.SetHigh();
-		xyBufferNumber = captureBufferNumber;
-		drawing = true;
-		drawPos = 0;
+	// Simple approach: clear screen periodically and draw all samples
+	static uint32_t lastClear = 0;
 
-		// Simple persistence: only clear screen if persistence is off
-		// When persistence > 0, new traces draw over old ones creating trails
-		if (cfg.persistence == 0) {
-			lcd.ScreenFill(RGBColour::Black);
-		}
+	// Clear screen every 100ms for smooth animation
+	if ((SysTickVal - lastClear) > 100) {
+		lcd.ScreenFill(RGBColour::Black);
+		// No UI labels - cleaner display, no flickering
+		lastClear = SysTickVal;
 	}
 
-	// Draw samples
-	if (drawing && (xyBufferNumber != captureBufferNumber || capturedSamples[captureBufferNumber] >= drawPos)) {
+	// Draw all sample points
+	for (uint16_t i = 0; i < lcd.drawWidth; i++) {
+		uint16_t xPos = CalcXPos(XYBufferX[0][i]);
+		uint16_t yPos = CalcYPos(XYBufferY[0][i]);
 
-		// Calculate X and Y positions from ADC values
-		uint16_t xPos = CalcXPos(XYBufferX[xyBufferNumber][drawPos]);
-		uint16_t yPos = CalcYPos(XYBufferY[xyBufferNumber][drawPos]);
-
-		// Clamp to screen bounds
-		xPos = std::clamp(xPos, (uint16_t)0, (uint16_t)(lcd.drawWidth - 1));
-		yPos = std::clamp(yPos, (uint16_t)0, (uint16_t)(lcd.drawHeight - 1));
-
-		// Draw line from previous point if enabled
-		if (cfg.connectDots && drawPos > 0) {
-			lcd.DrawLine(prevX, prevY, xPos, yPos, RGBColour::Green);
-		} else {
-			// Draw individual point
-			DrawPoint(xPos, yPos, RGBColour::Green);
-		}
-
-		prevX = xPos;
-		prevY = yPos;
-
-		++drawPos;
-		if (drawPos == lcd.drawWidth) {
-			drawing = false;
-			debugPin.SetLow();
-		}
-
-		// Draw labels on first pass
-		if (drawPos == 1) {
-			// Draw voltage scale labels
-			if (oldVoltScaleX != cfg.voltScaleX || oldVoltScaleY != cfg.voltScaleY || uiRefresh) {
-				lcd.DrawString(0, 1, ui.IntToString(cfg.voltScaleX) + "v ", lcd.Font_Small, RGBColour::Grey, RGBColour::Black);
-				lcd.DrawString(0, lcd.drawHeight - 10, "-" + ui.IntToString(cfg.voltScaleX) + "v ", lcd.Font_Small, RGBColour::Grey, RGBColour::Black);
-				oldVoltScaleX = cfg.voltScaleX;
-				oldVoltScaleY = cfg.voltScaleY;
-				uiRefresh = false;
-			}
-
-			// Draw mode indicator
-			lcd.DrawString(textOffsetRight, 1, "XY Mode    ", lcd.Font_Small, RGBColour::White, RGBColour::Black);
-		}
+		// Draw bright green pixel
+		lcd.DrawPixel(xPos, yPos, RGBColour::Green);
 	}
 }
 
@@ -154,17 +88,34 @@ void XY::DrawPoint(uint16_t x, uint16_t y, RGBColour colour)
 
 uint16_t XY::CalcXPos(const uint16_t& rawValue)
 {
-	// Calculate X position from ADC value
-	// Map ADC range (0-16384 summed) to screen width
-	const float xOffset = (((static_cast<float>(rawValue * cfg.vCalibScaleX + cfg.vCalibOffsetX) / (4.0f * 4096.0f) - 0.5f) * (8.0f / cfg.voltScaleX)) + 0.5f) * lcd.drawWidth;
-	return std::clamp(xOffset, 0.0f, static_cast<float>(lcd.drawWidth - 1));
+	// Center the signal and scale to fill the screen with margin
+	// ADC midpoint is 8192 (0V), full range is ±5V
+	int32_t centered = static_cast<int32_t>(rawValue) - 8192;  // Center around 0
+
+	// Apply voltage scale multiplier and add 40% margin (use 60% of screen width)
+	// voltScaleX=8 means ±5V fills 60% of screen
+	// voltScaleX=4 means ±2.5V fills 60% of screen (zoom in)
+	// voltScaleX=16 means ±10V fills 60% of screen (zoom out)
+	int32_t scaled = (centered * lcd.drawWidth * 8 * 3) / (16384 * cfg.voltScaleX * 5);  // 3/5 = 60%
+	int32_t xPos = (lcd.drawWidth / 2) + scaled;
+
+	return static_cast<uint16_t>(std::clamp(xPos, static_cast<int32_t>(0), static_cast<int32_t>(lcd.drawWidth - 1)));
 }
 
 uint16_t XY::CalcYPos(const uint16_t& rawValue)
 {
-	// Calculate Y position from ADC value (inverted for screen coordinates)
-	const float yOffset = (((static_cast<float>(rawValue * cfg.vCalibScaleY + cfg.vCalibOffsetY) / (4.0f * 4096.0f) - 0.5f) * (8.0f / cfg.voltScaleY)) + 0.5f) * lcd.drawHeight;
-	return std::clamp(yOffset, 0.0f, static_cast<float>(lcd.drawHeight - 1));
+	// Center the signal and scale to fill the screen with margin
+	// ADC midpoint is 8192 (0V), full range is ±5V
+	int32_t centered = static_cast<int32_t>(rawValue) - 8192;  // Center around 0
+
+	// Apply voltage scale multiplier and add 40% margin (use 60% of screen height)
+	// voltScaleY=8 means ±5V fills 60% of screen
+	// voltScaleY=4 means ±2.5V fills 60% of screen (zoom in)
+	// voltScaleY=16 means ±10V fills 60% of screen (zoom out)
+	int32_t scaled = (centered * lcd.drawHeight * 8 * 3) / (16384 * cfg.voltScaleY * 5);  // 3/5 = 60%
+	int32_t yPos = (lcd.drawHeight / 2) - scaled;  // Invert Y axis (screen Y increases downward)
+
+	return static_cast<uint16_t>(std::clamp(yPos, static_cast<int32_t>(0), static_cast<int32_t>(lcd.drawHeight - 1)));
 }
 
 uint32_t XY::SerialiseConfig(uint8_t** buff)
