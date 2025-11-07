@@ -6,6 +6,7 @@
 #include "fft.h"
 #include "osc.h"
 #include "tuner.h"
+#include "xy.h"
 #include "USB.h"
 
 volatile uint32_t SysTickVal = 0;
@@ -19,8 +20,9 @@ UI ui;
 Osc osc;
 FFT fft;
 Tuner tuner;
+XY xy;
 
-Config config{&ui.configSaver, &osc.configSaver, &fft.configSaver, &tuner.configSaver};		// Construct config handler with list of configSavers
+Config config{&ui.configSaver, &osc.configSaver, &fft.configSaver, &tuner.configSaver, &xy.configSaver};		// Construct config handler with list of configSavers
 
 
 int main(void)
@@ -56,6 +58,8 @@ int main(void)
 			fft.Run();
 		} else if (ui.cfg.displayMode == DispMode::MIDI) {
 			midiEvents.ProcessMidi();
+		} else if (ui.cfg.displayMode == DispMode::XY) {
+			xy.Run();
 		}
 
 	}

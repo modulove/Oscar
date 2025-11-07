@@ -3,6 +3,7 @@
 #include "fft.h"
 #include "osc.h"
 #include "tuner.h"
+#include "xy.h"
 
 
 void UI::DrawUI()
@@ -25,20 +26,28 @@ void UI::DrawUI()
 			std::string s = FloatToString(640000.0f * (GetSampleTimer() + 1) / SystemCoreClock, false) + "ms    ";
 			lcd.DrawString(140, lcd.drawHeight + 8, s, lcd.Font_Small, RGBColour::White, RGBColour::Black);
 			osc.uiRefresh = true;
+		} else if (cfg.displayMode == DispMode::XY) {
+			std::string s = FloatToString(640000.0f * (GetSampleTimer() + 1) / SystemCoreClock, false) + "ms    ";
+			lcd.DrawString(140, lcd.drawHeight + 8, s, lcd.Font_Small, RGBColour::White, RGBColour::Black);
+			xy.uiRefresh = true;
 		}
 	}
 
 	// Channel button leds
 	const bool fftMode = (cfg.displayMode == DispMode::Fourier || cfg.displayMode == DispMode::Tuner || cfg.displayMode == DispMode::Waterfall);
+	const bool xyMode = (cfg.displayMode == DispMode::XY);
 	channelSelect.ledChA.Set(
 			(osc.cfg.oscDisplay & 1 && cfg.displayMode == DispMode::Oscilloscope) ||
-			(fft.cfg.channel == channelA && fftMode));
+			(fft.cfg.channel == channelA && fftMode) ||
+			((xy.cfg.channelX == 0 || xy.cfg.channelY == 0) && xyMode));
 	channelSelect.ledChB.Set(
 			(osc.cfg.oscDisplay & 2 && cfg.displayMode == DispMode::Oscilloscope) ||
-			(fft.cfg.channel == channelB && fftMode));
+			(fft.cfg.channel == channelB && fftMode) ||
+			((xy.cfg.channelX == 1 || xy.cfg.channelY == 1) && xyMode));
 	channelSelect.ledChC.Set(
 			(osc.cfg.oscDisplay & 4 && cfg.displayMode == DispMode::Oscilloscope) ||
-			(fft.cfg.channel == channelC && fftMode));
+			(fft.cfg.channel == channelC && fftMode) ||
+			((xy.cfg.channelX == 2 || xy.cfg.channelY == 2) && xyMode));
 
 }
 
@@ -53,6 +62,9 @@ void UI::EncoderAction(EncoderType type, const int8_t val)
 		SetSampleTimer(adj);
 		if (cfg.displayMode == DispMode::Oscilloscope) {
 			osc.cfg.sampleTimer = adj;
+		} else if (cfg.displayMode == DispMode::XY) {
+			xy.cfg.sampleTimer = adj;
+			config.ScheduleSave();		// Save XY settings
 		}
 		DrawUI();
 	}
@@ -67,8 +79,15 @@ void UI::EncoderAction(EncoderType type, const int8_t val)
 		break;
 
 	case VertScale :
-		osc.cfg.voltScale -= val;
-		osc.cfg.voltScale = std::clamp(static_cast<int>(osc.cfg.voltScale), 1, 12);
+		if (cfg.displayMode == DispMode::XY) {
+			xy.cfg.voltScaleY -= val;
+			xy.cfg.voltScaleY = std::clamp(static_cast<int>(xy.cfg.voltScaleY), 1, 32);
+			xy.cfg.voltScaleX = xy.cfg.voltScaleY;  // Keep X and Y in sync for now
+			config.ScheduleSave();
+		} else {
+			osc.cfg.voltScale -= val;
+			osc.cfg.voltScale = std::clamp(static_cast<int>(osc.cfg.voltScale), 1, 12);
+		}
 		break;
 
 	case TriggerChannel :
@@ -114,6 +133,17 @@ void UI::EncoderAction(EncoderType type, const int8_t val)
 		tuner.cfg.mode = tuner.cfg.mode == Tuner::ZeroCrossing ? Tuner::FFT : Tuner::ZeroCrossing;
 		tuner.Activate(true);
 		DrawUI();
+		break;
+	case XY_ChannelX:
+		xy.cfg.channelX = (xy.cfg.channelX + val + 3) % 3;  // Cycle through 0, 1, 2
+		config.ScheduleSave();		// Save channel selection
+		DrawUI();
+		break;
+	case XY_ChannelY:
+		xy.cfg.channelY = (xy.cfg.channelY + val + 3) % 3;  // Cycle through 0, 1, 2
+		config.ScheduleSave();		// Save channel selection
+		DrawUI();
+		break;
 	default:
 	  break;
 	}
@@ -134,7 +164,8 @@ void UI::DrawMenu()
 
 	const std::vector<MenuItem>& currentMenu =
 			cfg.displayMode == DispMode::Oscilloscope ? oscMenu :
-			cfg.displayMode == DispMode::Tuner ? tunerMenu : fftMenu;
+			cfg.displayMode == DispMode::Tuner ? tunerMenu :
+			cfg.displayMode == DispMode::XY ? xyMenu : fftMenu;
 
 	uint8_t pos = 33;
 	for (auto& m : currentMenu) {
@@ -149,7 +180,8 @@ void UI::MenuAction(EncoderType& et, const int8_t val)
 {
 	const std::vector<MenuItem>& currentMenu =
 			cfg.displayMode == DispMode::Tuner ? tunerMenu :
-			cfg.displayMode == DispMode::Oscilloscope ? oscMenu : fftMenu;
+			cfg.displayMode == DispMode::Oscilloscope ? oscMenu :
+			cfg.displayMode == DispMode::XY ? xyMenu : fftMenu;
 
 	//	Move the selected menu item one forwards or one back based on value of encoder
 	auto mi = std::find_if(currentMenu.cbegin(), currentMenu.cend(), [=] (MenuItem m) { return m.selected == et; } );
@@ -167,6 +199,9 @@ void UI::MenuAction(EncoderType& et, const int8_t val)
 	} else if (cfg.displayMode == DispMode::Fourier) {
 		fft.cfg.encModeL = encoderModeL;
 		fft.cfg.encModeR = encoderModeR;
+	} else if (cfg.displayMode == DispMode::XY) {
+		xy.cfg.encModeL = encoderModeL;
+		xy.cfg.encModeR = encoderModeR;
 	}
 
 	DrawMenu();
@@ -253,7 +288,7 @@ void UI::handleEncoders()
 		return;
 	}
 
-	if (menuButton && (cfg.displayMode == DispMode::Oscilloscope || cfg.displayMode == DispMode::Tuner || cfg.displayMode == DispMode::Fourier)) {
+	if (menuButton && (cfg.displayMode == DispMode::Oscilloscope || cfg.displayMode == DispMode::Tuner || cfg.displayMode == DispMode::Fourier || cfg.displayMode == DispMode::XY)) {
 		menuMode = MenuMode::encoder;
 		lcd.ScreenFill(RGBColour::Black);
 		DrawMenu();
@@ -264,11 +299,12 @@ void UI::handleEncoders()
 	if (encoderBtnL || encoderBtnR) {
 		if (encoderBtnL) {
 			switch (cfg.displayMode) {
-				case DispMode::Oscilloscope:	cfg.displayMode = DispMode::MIDI;			break;
+				case DispMode::Oscilloscope:	cfg.displayMode = DispMode::XY;				break;
 				case DispMode::Tuner:			cfg.displayMode = DispMode::Oscilloscope;	break;
 				case DispMode::Fourier:			cfg.displayMode = DispMode::Tuner;			break;
 				case DispMode::Waterfall:		cfg.displayMode = DispMode::Fourier;		break;
 				case DispMode::MIDI:			cfg.displayMode = DispMode::Waterfall;		break;
+				case DispMode::XY:				cfg.displayMode = DispMode::MIDI;			break;
 			}
 		} else {
 			switch (cfg.displayMode) {
@@ -276,7 +312,8 @@ void UI::handleEncoders()
 				case DispMode::Tuner:			cfg.displayMode = DispMode::Fourier;		break;
 				case DispMode::Fourier:			cfg.displayMode = DispMode::Waterfall;		break;
 				case DispMode::Waterfall:		cfg.displayMode = DispMode::MIDI;			break;
-				case DispMode::MIDI:			cfg.displayMode = DispMode::Oscilloscope;	break;
+				case DispMode::MIDI:			cfg.displayMode = DispMode::XY;				break;
+				case DispMode::XY:				cfg.displayMode = DispMode::Oscilloscope;	break;
 			}
 		}
 		config.ScheduleSave();
@@ -301,6 +338,20 @@ void UI::handleEncoders()
 						config.ScheduleSave();
 					}
 					osc.setTriggerChannel();
+				} else if (cfg.displayMode == DispMode::XY) {
+					// In XY mode, buttons cycle through X and Y channel assignments
+					// First button press: set as X channel
+					// Second press on same button: set as Y channel
+					// Third press: deselect
+					if (xy.cfg.channelX == i && xy.cfg.channelY != i) {
+						xy.cfg.channelY = i;  // Make it Y channel
+					} else if (xy.cfg.channelY == i) {
+						// Already both X and Y, cycle to next available channel for Y
+						xy.cfg.channelY = (i + 1) % 3;
+					} else {
+						xy.cfg.channelX = i;  // Make it X channel
+					}
+					config.ScheduleSave();
 				} else {						// Tuner, FFT, waterfall
 					fft.cfg.channel = (oscChannel)i;
 				}
@@ -337,6 +388,11 @@ void UI::ResetMode()
 		fft.Activate();
 		encoderModeL = fft.wfallEncModeL;
 		encoderModeR = fft.wfallEncModeR;
+		break;
+	case DispMode::XY :
+		xy.Activate();
+		encoderModeL = xy.cfg.encModeL;
+		encoderModeR = xy.cfg.encModeR;
 		break;
 	case DispMode::MIDI :
 		break;
@@ -378,6 +434,10 @@ std::string_view UI::EncoderLabel(EncoderType type)
 		return osc.cfg.multiLane ? "Lanes: Yes" : "Lanes: No ";
 	case TunerMode :
 		return tuner.cfg.mode == Tuner::ZeroCrossing ? "Zero Cross" : "FFT       ";
+	case XY_ChannelX :
+		return xy.cfg.channelX == 0 ? "X: Ch A   " : xy.cfg.channelX == 1 ? "X: Ch B   " : "X: Ch C   ";
+	case XY_ChannelY :
+		return xy.cfg.channelY == 0 ? "Y: Ch A   " : xy.cfg.channelY == 1 ? "Y: Ch B   " : "Y: Ch C   ";
 	default:
 		return "";
 	}
